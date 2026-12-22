@@ -1,4 +1,5 @@
 import * as z from "zod/v4";
+import { parseManualBadges } from "./helpers/badges";
 
 const isHex = (input: string) => !isNaN(parseInt(input, 16)) && input.length >= 3 && input.length <= 8;
 const hexMessage = { error: "Colors must be in hexadecimal format without a leading #" };
@@ -21,6 +22,23 @@ export const ParamsSchema = z
       .optional(),
     aboutMe: z.string().optional(),
     pronouns: z.string().max(30).optional(),
+    badges: z
+      .string()
+      .max(512, { error: "Badges parameter is too long." })
+      .optional()
+      .transform((value, ctx) => {
+        if (value === undefined) return [];
+        try {
+          return parseManualBadges(value);
+        } catch (error) {
+          ctx.issues.push({
+            code: "custom",
+            message: error instanceof Error ? error.message : "Invalid badges.",
+            input: value,
+          });
+          return z.NEVER;
+        }
+      }),
     hideDecoration: z.coerce.boolean().default(false),
     hideSpotify: z.coerce.boolean().default(false),
     layout: z.enum(["standard", "compact", "badge"]).default("standard"),

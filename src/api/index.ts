@@ -31,7 +31,7 @@ export const resolveUsernameToId = async (username: string): Promise<string | nu
   return lookupGuildMemberByUsername(client, username)?.id ?? null;
 };
 
-export const discordSelf: RequestHandler = async (req, res, next) => {
+export const discordSelf: RequestHandler = async (req, res) => {
   const client = await readyClient;
   res.status(200).send(`Discord logged in as ${client.user.username}`);
 }
@@ -42,7 +42,7 @@ export const discordDebug: RequestHandler = async (req, res, next) => {
   
   try {
     // Fetch the user first
-    let user = await fetchUserInfo(client, id);
+    const user = await fetchUserInfo(client, id);
     if (!user) {
       res.status(404).send("User not found");
       return;
@@ -69,12 +69,17 @@ export const discordDebug: RequestHandler = async (req, res, next) => {
   }
 }
 
+const escapeXml = (value: string) =>
+  value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
 const errorSvg = (
-  errorMessage: string
+  errorMessages: string[],
 ) => `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="200" viewBox="0 0 512 200">
     <rect width="512" height="200" rx="15" fill="#ff4444"/>
     <text x="20" y="30" font-family="Arial, sans-serif" font-size="16" fill="white" font-weight="bold">Error:</text>
-    <text x="20" y="50" font-family="Arial, sans-serif" font-size="12" fill="white">${errorMessage}</text>
+    <text x="20" y="50" font-family="Arial, sans-serif" font-size="12" fill="white">${errorMessages
+      .map((message) => `<tspan x="20" dy="1.2em">${escapeXml(message)}</tspan>`)
+      .join("")}</text>
   </svg>`;
 
 export const discordUser: RequestHandler = async (req, res, next) => {
@@ -82,10 +87,8 @@ export const discordUser: RequestHandler = async (req, res, next) => {
   const id = req.params.id;
   const { success, data: options, error } = ParamsSchema.safeParse(req.query);
   if (!success) {
-    const errorMessage = error.issues
-      .map((e) => `<tspan x="20" dy="1.2em">${e.message}</tspan>`)
-      .join("");
-    res.set("Content-Type", "image/svg+xml").status(400).send(errorSvg(errorMessage));
+    const errorMessages = error.issues.map((issue) => issue.message);
+    res.set("Content-Type", "image/svg+xml").status(400).send(errorSvg(errorMessages));
     return;
   }
   if (!validateId(id)) {
@@ -116,7 +119,7 @@ export const discordUser: RequestHandler = async (req, res, next) => {
     res
       .set("Content-Type", "image/svg+xml")
       .status(400)
-      .send(errorSvg(`<tspan x="20" dy="1.2em">${errorMessage}</tspan>`));
+      .send(errorSvg([errorMessage]));
     next(error);
   }
 };

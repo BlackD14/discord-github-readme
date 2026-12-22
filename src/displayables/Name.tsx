@@ -2,18 +2,16 @@ import React from "react";
 import { DisplayableComponent } from "../types";
 import { fontFamily } from "../helpers/fonts";
 import { URItoBase64 } from "../helpers/utils";
-import { getDisplayableBadges, BadgeName } from "../helpers/badges";
+import { BadgeAsset, fetchBadgeAsset, getDisplayableBadges } from "../helpers/badges";
 import { StyledName } from "../components/StyledName";
-import * as path from "path";
-import * as fs from "fs/promises";
 
 interface NameServerProps {
   clanBadge: string | null;
-  badges: string[];
+  badges: BadgeAsset[];
 }
 
 export const name: DisplayableComponent<NameServerProps> = {
-  fetchServerProp: async ({ user }) => {
+  fetchServerProp: async ({ user, options }) => {
     // Server tags
     let clanBadge: string | null = null;
     if (user.serverTag && user.serverTag.identity_guild_id && user.serverTag.badge) {
@@ -23,23 +21,20 @@ export const name: DisplayableComponent<NameServerProps> = {
     }
 
     // Profile badges
-    const userBadges = getDisplayableBadges(user.flags, user.isAvatarAnimated);
-
-    const badgePromises = userBadges.map(
-      async (badgeName) => await fs.readFile(path.join(__dirname, `../assets/badges/${badgeName}.svg`), "utf-8")
-    );
-
-    const badges = await Promise.all(badgePromises);
+    const userBadges = getDisplayableBadges(user.flags, options.badges);
+    const badgeResults = await Promise.allSettled(userBadges.map(fetchBadgeAsset));
+    const badges = badgeResults.flatMap((result, index) => {
+      if (result.status === "fulfilled") return [result.value];
+      console.warn(`Unable to load Discord badge ${userBadges[index]}.`, result.reason);
+      return [];
+    });
 
     return { clanBadge, badges };
   },
   render: ({ user, options, colors, y, bannerHeight, serverProp }) => {
     const { clanBadge, badges } = serverProp || { clanBadge: null, badges: [] };
 
-    // Calculate approximate width of display name for badge positioning
-    const displayNameWidth = user.displayName.length * 27; // Approximate character width
-    const badgeSize = 32;
-    const badgeGap = 8;
+    const badgeSize = badges.length > 12 ? 16 : badges.length > 10 ? 20 : badges.length > 6 ? 24 : 28;
 
     return (
       <g>
@@ -55,7 +50,7 @@ export const name: DisplayableComponent<NameServerProps> = {
         />
         <foreignObject x={40} y={y + bannerHeight + 93 + 50} height={40} width={620}>
           <div
-            // @ts-ignore
+            // @ts-expect-error React's HTML typings do not expose the XHTML namespace attribute.
             xmlns="http://www.w3.org/1999/xhtml"
             style={{
               color: colors.colorT2,
@@ -66,7 +61,14 @@ export const name: DisplayableComponent<NameServerProps> = {
               alignItems: "center",
             }}
           >
-            <span>
+            <span
+              style={{
+                minWidth: 0,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
               {user.username}
               {options.pronouns && ` \u2022 ${options.pronouns}`}
             </span>
@@ -74,6 +76,7 @@ export const name: DisplayableComponent<NameServerProps> = {
               <span
                 style={{
                   display: "inline-flex",
+                  flexShrink: 0,
                   alignItems: "center",
                   borderRadius: "0.75rem",
                   padding: "0 0.5rem",
@@ -83,6 +86,7 @@ export const name: DisplayableComponent<NameServerProps> = {
               >
                 <img
                   src={clanBadge}
+                  alt=""
                   height="20"
                   width="20"
                   style={{ clipPath: "inset(0% round 5px)" }}
@@ -90,27 +94,23 @@ export const name: DisplayableComponent<NameServerProps> = {
                 <span style={{ fontWeight: "600" }}>{user.serverTag?.tag}</span>
               </span>
             )}
-            <style>
-              {`.badge-container svg {
-                width: 100%;
-                height: 100%;
-              }`}
-            </style>
-            <div style={{ display: "flex" }}>
-              {badges.map((badgeRawSVG, index) => {
-                return (
-                  <span
-                    key={index}
-                    className="badge-container"
-                    style={{
-                      width: `${badgeSize}px`,
-                      height: `${badgeSize}px`,
-                      display: "inline-block",
-                    }}
-                    dangerouslySetInnerHTML={{ __html: badgeRawSVG }}
-                  />
-                );
-              })}
+            <div
+              style={{
+                display: "flex",
+                flexShrink: 0,
+                gap: "3px",
+                marginLeft: "auto",
+              }}
+            >
+              {badges.map((badge) => (
+                <img
+                  key={badge.id}
+                  src={badge.dataUri}
+                  alt=""
+                  width={badgeSize}
+                  height={badgeSize}
+                />
+              ))}
             </div>
           </div>
         </foreignObject>
