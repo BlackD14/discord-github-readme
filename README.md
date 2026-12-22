@@ -117,7 +117,7 @@ Badge
 ![](https://dsc-readme.tsuni.dev/api/user/214167454291722241?badges=nitro_gold,gifting_patron)
 ```
 
-Badge IDs are the filename stems from the [`svg` directory in `schmandi/discord-badges`](https://github.com/schmandi/discord-badges/tree/main/svg), for example `nitro_gold`, `boost_24_months`, `account_age_primordial`, `streaming_visionary`, `game_time_eternal`, `game_variety_universalist`, and `gifting_legend`. Up to 12 IDs can be supplied. `gifting_patron` is also supported using the upstream PNG because that repository does not currently provide an SVG for it. Assets are loaded from an immutable upstream revision through jsDelivr and embedded as data images in the generated SVG.
+Badge IDs are the filename stems from the [`svg` directory in `schmandi/discord-badges`](https://github.com/schmandi/discord-badges/tree/main/svg), for example `nitro_gold`, `boost_24_months`, `account_age_primordial`, `streaming_visionary`, `game_time_eternal`, `game_variety_universalist`, and `gifting_legend`. Up to 12 IDs can be supplied. `gifting_patron` and `application_premium` use their transparent upstream PNG variants because the former has no SVG and the latter's SVG contains opaque canvas geometry. Assets are loaded from an immutable upstream revision through jsDelivr and embedded as data images in the generated SVG.
 
 - **Display animated avatar/banner/decoration:** use the `animate` parameter:
   Before turning this on, please read the note in the [A note on animated avatars, banners, and decorations](#a-note-on-animated-avatars-banners-and-decorations) section. It might not do what you think it does!

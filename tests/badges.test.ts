@@ -45,11 +45,14 @@ describe("Discord badge selection", () => {
     expect(() => parseManualBadges(badges)).toThrow(`maximum of ${MAX_MANUAL_BADGES}`);
   });
 
-  test("uses the approved PNG exception only for gifting patron", () => {
+  test("uses PNG only for approved transparent-source exceptions", () => {
     expect(getBadgeAssetUrl("nitro_gold")).toContain(
       "@b97b49091bb08175ae56a11bf4f4a42d52d12380/",
     );
     expect(getBadgeAssetUrl("gifting_patron")).toContain("/png/gifting_patron.png");
+    expect(getBadgeAssetUrl("application_premium")).toContain(
+      "/png/application_premium.png",
+    );
     expect(getBadgeAssetUrl("nitro_gold")).toContain("/svg/nitro_gold.svg");
   });
 
@@ -87,6 +90,24 @@ describe("Discord badge selection", () => {
     }
   });
 
+  test("removes an exported opaque canvas without removing black badge details", async () => {
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue(
+      new Response(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72"><path d="M0 0 C23.76 0 47.52 0 72 0 C72 23.76 72 47.52 72 72 C48.24 72 24.48 72 0 72 C0 48.24 0 24.48 0 0 Z" style="fill: rgb(70, 196, 108);"></path><path d="M10 10 L20 20 Z" style="fill: rgb(0, 0, 0);"></path></svg>',
+      ),
+    ) as typeof fetch;
+
+    try {
+      const asset = await fetchBadgeAsset("hypesquad_balance");
+      const embeddedSvg = Buffer.from(asset.dataUri.split(",")[1], "base64").toString();
+      expect(embeddedSvg).not.toContain("M0 0 C23.76");
+      expect(embeddedSvg).toContain("M10 10 L20 20 Z");
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
   test("rejects SVG responses with active or external content", async () => {
     const originalFetch = global.fetch;
     global.fetch = jest.fn().mockResolvedValue(
@@ -100,7 +121,7 @@ describe("Discord badge selection", () => {
     }
   });
 
-  test("validates the PNG signature for the patron exception", async () => {
+  test("validates the PNG signature for approved exceptions", async () => {
     const originalFetch = global.fetch;
     global.fetch = jest.fn().mockResolvedValue(new Response("not a png")) as typeof fetch;
 

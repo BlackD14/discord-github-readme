@@ -97,6 +97,7 @@ export const BADGE_IDS = [
 
 export type BadgeName = (typeof BADGE_IDS)[number];
 export const MAX_DISPLAYED_BADGES = MAX_MANUAL_BADGES + 12;
+const PNG_BADGES = new Set<BadgeName>(["application_premium", "gifting_patron"]);
 
 export interface BadgeAsset {
   id: BadgeName;
@@ -176,7 +177,7 @@ export function getDisplayableBadges(
 }
 
 export function getBadgeAssetUrl(badge: BadgeName): string {
-  const extension = badge === "gifting_patron" ? "png" : "svg";
+  const extension = PNG_BADGES.has(badge) ? "png" : "svg";
   return `${JSDELIVR_BADGE_ROOT}/${extension}/${badge}.${extension}`;
 }
 
@@ -209,7 +210,7 @@ async function readResponseWithLimit(response: Response): Promise<Buffer> {
 }
 
 function svgToDataUri(badge: BadgeName, bytes: Buffer): string {
-  const content = bytes
+  let content = bytes
     .toString("utf8")
     .replace(/^\uFEFF?\s*<\?xml[\s\S]*?\?>\s*/i, "")
     .replace(/^<!DOCTYPE\s+svg\b(?:[^>"']|"[^"]*"|'[^']*')*>\s*/i, "");
@@ -221,7 +222,58 @@ function svgToDataUri(badge: BadgeName, bytes: Buffer): string {
     throw new Error(`Badge ${badge} did not return a self-contained SVG.`);
   }
 
+  content = removeOpaqueCanvasBackground(content);
+
   return `data:image/svg+xml;base64,${Buffer.from(content).toString("base64")}`;
+}
+
+function removeOpaqueCanvasBackground(content: string): string {
+  const svgTag = content.match(/^\s*(?:<!--[\s\S]*?-->\s*)*(<svg\b[^>]*>)/i)?.[1];
+  const viewBox = svgTag?.match(/\bviewBox\s*=\s*["']\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*["']/i);
+  if (!svgTag || !viewBox) return content;
+
+  const [, width, height] = viewBox;
+  const firstPathPattern = new RegExp(
+    `^([\\s\\S]*?${escapeRegExp(svgTag)}\\s*)(<path\\b[^>]*?(?:\\/\\s*>|>\\s*</path>))`,
+    "i",
+  );
+  const firstPathMatch = content.match(firstPathPattern);
+  if (!firstPathMatch) return content;
+
+  const path = firstPathMatch[2];
+  const pathData = path.match(/\bd\s*=\s*["']([^"']+)["']/i)?.[1]?.replace(/\s+/g, " ").trim();
+  const style = path.match(/\bstyle\s*=\s*["']([^"']+)["']/i)?.[1] ?? "";
+  const fill = path.match(/\bfill\s*=\s*["']([^"']+)["']/i)?.[1] ?? "";
+  const styleFill = style.match(/(?:^|;)\s*fill\s*:\s*([^;]+)/i)?.[1]?.trim();
+  const effectiveFill = styleFill ?? fill.trim();
+  const isOpaqueFill = Boolean(effectiveFill) &&
+    !/^(?:none|transparent)$/i.test(effectiveFill) &&
+    !/(?:^|;)\s*(?:fill-opacity|opacity)\s*:\s*0(?:\.0+)?\s*(?:;|$)/i.test(style);
+
+  if (!pathData || !isOpaqueFill || !isFullCanvasPath(pathData, width, height)) {
+    return content;
+  }
+
+  return content.replace(firstPathPattern, "$1");
+}
+
+function isFullCanvasPath(pathData: string, width: string, height: string): boolean {
+  const number = "[-+]?(?:\\d*\\.)?\\d+";
+  const space = "\\s+";
+  const w = escapeRegExp(width);
+  const h = escapeRegExp(height);
+  const perimeter = new RegExp(
+    `^M\\s*0${space}0${space}C\\s*${number}${space}0${space}${number}${space}0${space}${w}${space}0` +
+      `${space}C\\s*${w}${space}${number}${space}${w}${space}${number}${space}${w}${space}${h}` +
+      `${space}C\\s*${number}${space}${h}${space}${number}${space}${h}${space}0${space}${h}` +
+      `${space}C\\s*0${space}${number}${space}0${space}${number}${space}0${space}0${space}Z`,
+    "i",
+  );
+  return perimeter.test(pathData);
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function pngToDataUri(badge: BadgeName, bytes: Buffer): string {
@@ -250,7 +302,7 @@ export async function fetchBadgeAsset(badge: BadgeName): Promise<BadgeAsset> {
 
       const bytes = await readResponseWithLimit(response);
       const dataUri =
-        badge === "gifting_patron"
+        PNG_BADGES.has(badge)
           ? pngToDataUri(badge, bytes)
           : svgToDataUri(badge, bytes);
       return { id: badge, dataUri };

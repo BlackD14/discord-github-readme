@@ -4,6 +4,8 @@
   import ThemeSection from "./ThemeSection.svelte";
   import NameStyleSection from "./NameStyleSection.svelte";
   import GithubGuide from "./GithubGuide.svelte";
+  import BadgePicker from "./BadgePicker.svelte";
+  import type { BadgeId } from "../lib/badges";
   import {
     buildPreviewUrl,
     type Theme,
@@ -43,6 +45,7 @@
   let effect = $state<Effect>("solid");
   let nameColor1 = $state("");
   let nameColor2 = $state("");
+  let badges = $state<BadgeId[]>([]);
 
   const REPO_URL = "https://github.com/the-snesler/discord-github-preview";
 
@@ -120,6 +123,7 @@
       effect,
       nameColor1,
       nameColor2,
+      badges,
     };
 
     const urls: Record<Layout, string> = {
@@ -238,6 +242,7 @@
     void effect;
     void nameColor1;
     void nameColor2;
+    void badges;
 
     const timeout = setTimeout(() => generatePreview(true), 500);
     return () => clearTimeout(timeout);
@@ -378,6 +383,7 @@
             </div>
           </div>
         {/if}
+        <BadgePicker selected={badges} setSelected={(value) => (badges = value)} />
       </div>
 
       <div class="mb-6">

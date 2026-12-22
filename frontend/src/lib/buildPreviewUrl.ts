@@ -58,6 +58,7 @@ export interface PreviewState {
   effect: Effect;
   nameColor1: string;
   nameColor2: string;
+  badges: string[];
 }
 
 const stripHash = (c: string) => c.replace(/^#/, '');
@@ -116,6 +117,9 @@ export function buildPreviewUrl(state: PreviewState, layout: Layout = 'standard'
   }
   if (state.effect === 'gradient' && state.nameColor2) {
     params.append('nameColor2', stripHash(state.nameColor2));
+  }
+  if (layout === 'standard' && state.badges.length) {
+    params.append('badges', state.badges.join(','));
   }
 
   if (layout !== 'standard') {
